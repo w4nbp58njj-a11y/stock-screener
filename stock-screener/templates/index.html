@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>尾盘选股 2:30</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+            background: linear-gradient(135deg, #0f1419 0%, #1a1f2e 100%);
+            color: #e4e4e7;
+            min-height: 100vh;
+            padding: 0;
+            -webkit-font-smoothing: antialiased;
+        }
+        .header {
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+            padding: 24px 20px 20px;
+            border-bottom: 1px solid #334155;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            backdrop-filter: blur(10px);
+        }
+        .header h1 {
+            font-size: 22px;
+            font-weight: 700;
+            color: #f1f5f9;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .header .sub {
+            font-size: 12px;
+            color: #94a3b8;
+            margin-top: 4px;
+        }
+        .badge {
+            display: inline-block;
+            background: #ef4444;
+            color: white;
+            font-size: 10px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: 600;
+        }
+        .container { padding: 20px; max-width: 600px; margin: 0 auto; }
+
+        .action-bar {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 20px;
+        }
+        .btn {
+            flex: 1;
+            background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+            color: white;
+            border: none;
+            padding: 14px;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+        }
+        .btn:active { transform: scale(0.97); }
+        .btn.secondary {
+            background: #334155;
+            box-shadow: none;
+        }
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .btn.pdf-btn {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+            box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3);
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #94a3b8;
+        }
+        .spinner {
+            border: 3px solid #334155;
+            border-top: 3px solid #3b82f6;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 12px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .summary {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 20px;
+            font-size: 13px;
+            color: #cbd5e1;
+            line-height: 1.6;
+        }
+        .summary .num {
+            color: #f59e0b;
+            font-weight: 700;
+            font-size: 18px;
+        }
+
+        .stock-card {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 14px;
+            padding: 16px;
+            margin-bottom: 12px;
+            text-decoration: none;
+            color: inherit;
+            display: block;
+            transition: all 0.2s;
+        }
+        .stock-card:active {
+            transform: scale(0.98);
+            background: #334155;
+        }
+        .stock-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 12px;
+        }
+        .stock-name {
+            font-size: 17px;
+            font-weight: 700;
+            color: #f1f5f9;
+        }
+        .stock-code {
+            font-size: 12px;
+            color: #94a3b8;
+            margin-top: 2px;
+        }
+        .price-block {
+            text-align: right;
+        }
+        .price-now {
+            font-size: 20px;
+            font-weight: 700;
+            color: #ef4444;
+        }
+        .pct {
+            font-size: 13px;
+            color: #ef4444;
+            font-weight: 600;
+            margin-top: 2px;
+        }
+        .meta {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            font-size: 12px;
+            margin-bottom: 12px;
+        }
+        .meta-item {
+            background: #0f172a;
+            padding: 8px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        .meta-label {
+            color: #94a3b8;
+            font-size: 11px;
+        }
+        .meta-value {
+            color: #f1f5f9;
+            font-weight: 600;
+            margin-top: 2px;
+        }
+        .price-range {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 6px;
+            font-size: 11px;
+        }
+        .pr-box {
+            background: #0f172a;
+            padding: 8px 4px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        .pr-box .label {
+            color: #94a3b8;
+            font-size: 10px;
+        }
+        .pr-box .value {
+            color: #f1f5f9;
+            font-weight: 700;
+            margin-top: 2px;
+            font-size: 13px;
+        }
+        .pr-box.buy .value { color: #10b981; }
+        .pr-box.sell .value { color: #f59e0b; }
+        .pr-box.stop .value { color: #ef4444; }
+
+        .empty {
+            text-align: center;
+            padding: 60px 20px;
+            color: #64748b;
+        }
+        .empty .icon { font-size: 48px; margin-bottom: 12px; }
+        .footer-tip {
+            text-align: center;
+            color: #64748b;
+            font-size: 12px;
+            padding: 30px 20px 50px;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>📈 尾盘选股 2:30 <span class="badge">8 步筛选</span></h1>
+        <div class="sub">实时筛选 + 价格区间 + 微信推送</div>
+    </div>
+
+    <div class="container">
+        <div class="action-bar">
+            <button class="btn" id="btnScreen" onclick="runScreen(false)">🎯 立即选股</button>
+            <button class="btn secondary" onclick="runScreen(true)">🔄 强制刷新</button>
+            <a class="btn pdf-btn" id="btnPptx" href="javascript:void(0)" onclick="runPptx()">📄 生成 PDF 报告</a>
+        </div>
+
+        <div id="status"></div>
+        <div id="result"></div>
+
+        <div class="footer-tip">
+            ⏰ 建议每天 14:25 打开,14:30 准时筛选<br>
+            ⚠️ 本工具仅供研究,不构成投资建议
+        </div>
+    </div>
+
+    <script>
+        let lastUpdated = {{ updated_at or 0 }};
+        const initialStocks = {{ stocks | tojson }};
+
+        function fmtTime(ts) {
+            if (!ts) return "-";
+            const d = new Date(ts * 1000);
+            return d.toLocaleTimeString("zh-CN", { hour12: false });
+        }
+
+        function render(stocks, updated) {
+            if (!stocks || stocks.length === 0) {
+                document.getElementById("result").innerHTML = `
+                    <div class="empty">
+                        <div class="icon">📭</div>
+                        <div>暂无筛选结果</div>
+                        <div style="font-size:12px;margin-top:8px;">点击「立即选股」开始</div>
+                    </div>`;
+                return;
+            }
+            const html = `
+                <div class="summary">
+                    ✨ 共筛选出 <span class="num">${stocks.length}</span> 只符合 8 步策略的标的<br>
+                    ⏰ 筛选时间: ${fmtTime(updated)}
+                </div>
+                ${stocks.map(s => `
+                    <a class="stock-card" href="/stock/${s.code}">
+                        <div class="stock-head">
+                            <div>
+                                <div class="stock-name">${s.name}</div>
+                                <div class="stock-code">${s.code}</div>
+                            </div>
+                            <div class="price-block">
+                                <div class="price-now">${s.price.toFixed(2)}</div>
+                                <div class="pct">+${s.change_pct.toFixed(2)}%</div>
+                            </div>
+                        </div>
+                        <div class="meta">
+                            <div class="meta-item">
+                                <div class="meta-label">量比</div>
+                                <div class="meta-value">${s.volume_ratio.toFixed(2)}</div>
+                            </div>
+                            <div class="meta-item">
+                                <div class="meta-label">换手率</div>
+                                <div class="meta-value">${s.turnover_rate.toFixed(2)}%</div>
+                            </div>
+                            <div class="meta-item">
+                                <div class="meta-label">流通市值</div>
+                                <div class="meta-value">${s.circ_market_cap.toFixed(1)}亿</div>
+                            </div>
+                        </div>
+                        <div class="price-range">
+                            <div class="pr-box buy">
+                                <div class="label">🟢 买入区间</div>
+                                <div class="value">${s.buy_low} ~ ${s.buy_high}</div>
+                            </div>
+                            <div class="pr-box sell">
+                                <div class="label">🟡 止盈</div>
+                                <div class="value">${s.sell_t1} / ${s.sell_t2}</div>
+                            </div>
+                            <div class="pr-box stop">
+                                <div class="label">🔴 止损</div>
+                                <div class="value">${s.stop_loss}</div>
+                            </div>
+                        </div>
+                    </a>
+                `).join("")}
+            `;
+            document.getElementById("result").innerHTML = html;
+        }
+
+        async function runScreen(force) {
+            const btn = document.getElementById("btnScreen");
+            btn.disabled = true;
+            document.getElementById("status").innerHTML = `
+                <div class="loading">
+                    <div class="spinner"></div>
+                    正在执行 8 步筛选...<br>
+                    <span style="font-size:12px;">可能需要 30-60 秒</span>
+                </div>`;
+            try {
+                const url = `/api/screen?limit=10&force=${force}`;
+                const r = await fetch(url, { method: "POST" });
+                const data = await r.json();
+                if (data.ok) {
+                    render(data.stocks, data.updated_at);
+                    document.getElementById("status").innerHTML = "";
+                } else {
+                    throw new Error(data.detail || "筛选失败");
+                }
+            } catch (e) {
+                document.getElementById("status").innerHTML = `
+                    <div class="empty">
+                        <div class="icon">⚠️</div>
+                        <div>筛选失败: ${e.message}</div>
+                    </div>`;
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        async function runPptx() {
+            const btn = document.getElementById("btnPptx");
+            btn.disabled = true;
+            document.getElementById("status").innerHTML = `
+                <div class="loading">
+                    <div class="spinner"></div>
+                    正在生成 PDF 报告...<br>
+                    <span style="font-size:12px;">需要 30-90 秒</span>
+                </div>`;
+            try {
+                const r = await fetch("/api/send_pptx?test_mode=true", { method: "POST" });
+                const data = await r.json();
+                if (data.ok) {
+                    document.getElementById("status").innerHTML = `
+                        <div class="summary" style="border-color:#10b981;">
+                            ✅ PDF 已生成 (${data.pdf_size_kb} KB)<br>
+                            <a href="${data.pdf_path}" target="_blank" style="color:#3b82f6;">📥 点这里下载 PDF</a><br>
+                            <span style="font-size:12px;color:#94a3b8;margin-top:4px;display:block;">或复制邮箱到 QQ 邮箱查收</span>
+                        </div>`;
+                } else {
+                    throw new Error(data.detail || data.error || "生成失败");
+                }
+            } catch (e) {
+                document.getElementById("status").innerHTML = `
+                    <div class="empty">
+                        <div class="icon">⚠️</div>
+                        <div>生成 PDF 失败: ${e.message}</div>
+                    </div>`;
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        // 初始渲染
+        if (initialStocks && initialStocks.length > 0) {
+            render(initialStocks, lastUpdated);
+        } else {
+            document.getElementById("result").innerHTML = `
+                <div class="empty">
+                    <div class="icon">📊</div>
+                    <div>还没筛选过</div>
+                    <div style="font-size:12px;margin-top:8px;">点击「立即选股」开始</div>
+                </div>`;
+        }
+    </script>
+</body>
+</html>

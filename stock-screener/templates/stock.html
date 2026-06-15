@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>股票详情</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+            background: linear-gradient(135deg, #0f1419 0%, #1a1f2e 100%);
+            color: #e4e4e7;
+            min-height: 100vh;
+            -webkit-font-smoothing: antialiased;
+        }
+        .header {
+            background: #1e293b;
+            padding: 16px 20px;
+            border-bottom: 1px solid #334155;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        .back {
+            color: #94a3b8;
+            text-decoration: none;
+            font-size: 14px;
+            padding: 4px 8px;
+        }
+        .header h1 {
+            font-size: 16px;
+            font-weight: 600;
+            color: #f1f5f9;
+            flex: 1;
+        }
+        .container { padding: 20px; max-width: 600px; margin: 0 auto; }
+
+        .price-card {
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+            border: 1px solid #334155;
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 16px;
+        }
+        .price-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+        }
+        .price-now {
+            font-size: 36px;
+            font-weight: 700;
+            color: #ef4444;
+        }
+        .price-meta {
+            text-align: right;
+            font-size: 13px;
+            color: #94a3b8;
+            line-height: 1.6;
+        }
+        .price-meta .num { color: #f1f5f9; font-weight: 600; }
+
+        .section {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 14px;
+        }
+        .section-title {
+            font-size: 14px;
+            font-weight: 700;
+            color: #f1f5f9;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .info-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            font-size: 13px;
+        }
+        .info-item .label { color: #94a3b8; font-size: 12px; }
+        .info-item .value { color: #f1f5f9; font-weight: 500; margin-top: 2px; }
+
+        .pr-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+        .pr-box {
+            background: #0f172a;
+            padding: 12px 8px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        .pr-box .label { color: #94a3b8; font-size: 11px; }
+        .pr-box .value { font-weight: 700; margin-top: 4px; font-size: 15px; }
+        .pr-box.buy .value { color: #10b981; }
+        .pr-box.sell .value { color: #f59e0b; }
+        .pr-box.stop .value { color: #ef4444; }
+
+        .kline-chart {
+            background: #0f172a;
+            border-radius: 10px;
+            padding: 12px;
+            margin-top: 8px;
+        }
+
+        .news-item {
+            padding: 10px 0;
+            border-bottom: 1px solid #334155;
+            font-size: 13px;
+        }
+        .news-item:last-child { border-bottom: none; }
+        .news-item a {
+            color: #93c5fd;
+            text-decoration: none;
+            display: block;
+        }
+        .news-item .meta {
+            font-size: 11px;
+            color: #64748b;
+            margin-top: 4px;
+        }
+
+        .loading { text-align: center; padding: 40px; color: #94a3b8; }
+        .spinner {
+            border: 3px solid #334155;
+            border-top: 3px solid #3b82f6;
+            border-radius: 50%;
+            width: 28px;
+            height: 28px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 12px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .tag {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 600;
+            margin-right: 4px;
+        }
+        .tag.up { background: #7f1d1d; color: #fecaca; }
+        .tag.down { background: #14532d; color: #bbf7d0; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <a class="back" href="/">← 返回</a>
+        <h1 id="title">加载中...</h1>
+    </div>
+
+    <div class="container" id="content">
+        <div class="loading">
+            <div class="spinner"></div>
+            加载股票详情...
+        </div>
+    </div>
+
+    <script>
+        const code = "{{ code }}";
+
+        async function loadDetail() {
+            try {
+                const r = await fetch(`/api/stock/${code}`);
+                const data = await r.json();
+                if (!data.ok) throw new Error("加载失败");
+                renderDetail(data);
+            } catch (e) {
+                document.getElementById("content").innerHTML = `
+                    <div class="loading">⚠️ 加载失败: ${e.message}</div>`;
+            }
+        }
+
+        function renderDetail(data) {
+            const s = data.stock;
+            const pr = data.price_range;
+            const comp = data.company;
+            const news = data.news || [];
+            const klines = data.klines || [];
+
+            document.getElementById("title").textContent = `${s.name} (${s.code})`;
+
+            const lastK = klines[klines.length - 1] || {};
+            const changePct = (s.change_pct * 100).toFixed(2);
+
+            let html = `
+                <div class="price-card">
+                    <div class="price-row">
+                        <div>
+                            <div class="price-now">${s.price.toFixed(2)}</div>
+                            <div style="color:#ef4444;font-size:14px;margin-top:4px;">
+                                ${s.change_amt > 0 ? '+' : ''}${s.change_amt.toFixed(2)} (${changePct}%)
+                            </div>
+                        </div>
+                        <div class="price-meta">
+                            <div>开 <span class="num">${s.open}</span></div>
+                            <div>高 <span class="num" style="color:#ef4444">${s.high}</span></div>
+                            <div>低 <span class="num" style="color:#10b981">${s.low}</span></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">💰 推荐价格区间</div>
+                    <div class="pr-grid">
+                        <div class="pr-box buy">
+                            <div class="label">🟢 买入</div>
+                            <div class="value">${pr.buy_low} ~ ${pr.buy_high}</div>
+                        </div>
+                        <div class="pr-box sell">
+                            <div class="label">🟡 止盈</div>
+                            <div class="value">${pr.sell_t1} / ${pr.sell_t2}</div>
+                        </div>
+                        <div class="pr-box stop">
+                            <div class="label">🔴 止损</div>
+                            <div class="value">${pr.stop_loss}</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">🏢 公司背景</div>
+                    <div class="info-grid">
+                        <div class="info-item">
+                            <div class="label">所属行业</div>
+                            <div class="value">${comp.industry || '-'}</div>
+                        </div>
+                        <div class="info-item">
+                            <div class="label">所属地区</div>
+                            <div class="value">${comp.area || '-'}</div>
+                        </div>
+                        <div class="info-item">
+                            <div class="label">上市日期</div>
+                            <div class="value">${comp.list_date || '-'}</div>
+                        </div>
+                        <div class="info-item">
+                            <div class="label">总股本</div>
+                            <div class="value">${(comp.total_shares / 10000).toFixed(2)} 亿股</div>
+                        </div>
+                        <div class="info-item">
+                            <div class="label">流通股本</div>
+                            <div class="value">${(comp.circ_shares / 10000).toFixed(2)} 亿股</div>
+                        </div>
+                        <div class="info-item">
+                            <div class="label">市盈率</div>
+                            <div class="value">${(comp.pe || 0).toFixed(2)}</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            // 主营业务
+            if (comp.main_business && comp.main_business !== '-') {
+                html += `
+                    <div class="section">
+                        <div class="section-title">💼 主营业务</div>
+                        <div style="font-size:13px;color:#cbd5e1;line-height:1.6;">
+                            ${comp.main_business}
+                        </div>
+                    </div>`;
+            }
+
+            // K线图 (最近30天收盘价)
+            if (klines.length > 0) {
+                const recent = klines.slice(-30);
+                const closes = recent.map(k => k.close);
+                const min = Math.min(...closes);
+                const max = Math.max(...closes);
+                const range = max - min || 1;
+                const width = 300;
+                const height = 80;
+                const stepX = width / (closes.length - 1);
+                const points = closes.map((c, i) => {
+                    const x = i * stepX;
+                    const y = height - ((c - min) / range) * height;
+                    return `${x},${y}`;
+                }).join(" ");
+
+                html += `
+                    <div class="section">
+                        <div class="section-title">📊 近 30 日走势</div>
+                        <div class="kline-chart">
+                            <svg viewBox="0 0 ${width} ${height}" style="width:100%;height:120px;">
+                                <polyline points="${points}"
+                                    fill="none" stroke="#3b82f6" stroke-width="1.5"/>
+                                ${closes.map((c, i) => {
+                                    const x = i * stepX;
+                                    const y = height - ((c - min) / range) * height;
+                                    return `<circle cx="${x}" cy="${y}" r="1" fill="#3b82f6"/>`;
+                                }).join("")}
+                            </svg>
+                            <div style="display:flex;justify-content:space-between;font-size:11px;color:#64748b;margin-top:4px;">
+                                <span>${recent[0].date}</span>
+                                <span>最低 ${min.toFixed(2)} / 最高 ${max.toFixed(2)}</span>
+                                <span>${recent[recent.length-1].date}</span>
+                            </div>
+                        </div>
+                    </div>`;
+            }
+
+            // 最新资讯
+            html += `
+                <div class="section">
+                    <div class="section-title">📰 最新资讯</div>
+                    ${news.length === 0 ? '<div style="color:#64748b;font-size:13px;">暂无资讯</div>' : ''}
+                    ${news.slice(0, 8).map(n => `
+                        <div class="news-item">
+                            <a href="${n.url}" target="_blank">${n.title}</a>
+                            <div class="meta">${n.source || ''} ${n.time || ''}</div>
+                        </div>
+                    `).join("")}
+                </div>
+
+                <div style="text-align:center;color:#64748b;font-size:12px;padding:30px 0;">
+                    ⚠️ 数据仅供参考,不构成投资建议
+                </div>
+            `;
+
+            document.getElementById("content").innerHTML = html;
+        }
+
+        loadDetail();
+    </script>
+</body>
+</html>

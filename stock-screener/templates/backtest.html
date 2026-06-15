@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>策略回测报告</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+            background: linear-gradient(135deg, #0f1419 0%, #1a1f2e 100%);
+            color: #e4e4e7;
+            min-height: 100vh;
+            -webkit-font-smoothing: antialiased;
+        }
+        .header {
+            background: #1e293b;
+            padding: 20px;
+            border-bottom: 1px solid #334155;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        .header h1 { font-size: 22px; color: #f1f5f9; }
+        .header .sub { font-size: 12px; color: #94a3b8; margin-top: 4px; }
+        .container { padding: 20px; max-width: 800px; margin: 0 auto; }
+
+        .action-bar {
+            display: flex; gap: 8px; margin-bottom: 20px;
+        }
+        .btn {
+            flex: 1;
+            background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+            color: white; border: none; padding: 14px;
+            border-radius: 12px; font-size: 15px; font-weight: 600;
+            cursor: pointer;
+        }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn.secondary { background: #334155; }
+
+        .loading { text-align: center; padding: 40px; color: #94a3b8; }
+        .spinner {
+            border: 3px solid #334155; border-top: 3px solid #3b82f6;
+            border-radius: 50%; width: 32px; height: 32px;
+            animation: spin 1s linear infinite; margin: 0 auto 12px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .progress {
+            margin-top: 10px; font-size: 12px; color: #94a3b8;
+        }
+
+        .section {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 14px;
+        }
+        .section-title {
+            font-size: 14px; font-weight: 700; color: #f1f5f9;
+            margin-bottom: 12px; display: flex; align-items: center; gap: 6px;
+        }
+
+        /* 关键指标 */
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+        }
+        .kpi {
+            background: #0f172a;
+            padding: 14px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        .kpi .label { font-size: 11px; color: #94a3b8; }
+        .kpi .value {
+            font-size: 24px; font-weight: 700; margin-top: 4px;
+        }
+        .kpi .value.up { color: #10b981; }
+        .kpi .value.down { color: #ef4444; }
+        .kpi .sub { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+
+        /* 月度表现 */
+        .month-bar {
+            display: flex; align-items: center; gap: 8px;
+            margin: 6px 0; font-size: 12px;
+        }
+        .month-label { width: 70px; color: #94a3b8; }
+        .month-bar-bg {
+            flex: 1; height: 20px; background: #0f172a; border-radius: 4px;
+            position: relative; overflow: hidden;
+        }
+        .month-bar-fill {
+            height: 100%; border-radius: 4px;
+            position: absolute; top: 0;
+        }
+        .month-bar-fill.up { background: #10b981; left: 50%; }
+        .month-bar-fill.down { background: #ef4444; right: 50%; }
+        .month-pct {
+            width: 60px; text-align: right; font-weight: 600;
+        }
+        .month-pct.up { color: #10b981; }
+        .month-pct.down { color: #ef4444; }
+
+        /* 交易明细 */
+        .trade-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr 1fr;
+            gap: 6px;
+            padding: 8px 4px;
+            border-bottom: 1px solid #334155;
+            font-size: 12px;
+        }
+        .trade-row .pnl.up { color: #10b981; }
+        .trade-row .pnl.down { color: #ef4444; }
+
+        .empty { text-align: center; padding: 60px 20px; color: #64748b; }
+        .empty .icon { font-size: 48px; margin-bottom: 12px; }
+
+        .info {
+            background: #1e3a8a33;
+            border-left: 3px solid #3b82f6;
+            padding: 10px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            color: #93c5fd;
+            margin-bottom: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>📊 策略回测报告 <a href="/" style="color:#64748b;font-size:12px;text-decoration:none;float:right;">← 返回</a></h1>
+        <div class="sub">简化版 6 步策略 · 东方财富历史数据</div>
+    </div>
+
+    <div class="container">
+        <div class="info">
+            ⚠️ <strong>说明</strong>: 回测采用简化版 6 步（跳过盘中 2 步）；模拟 T+1 买入次日开盘卖出；10% 仓位 / 只，最多 5 只同时持仓；数据来自东方财富免费接口。
+        </div>
+
+        <div class="action-bar">
+            <button class="btn" id="btnRun" onclick="runBacktest()">🚀 开始回测</button>
+        </div>
+
+        <div id="status"></div>
+        <div id="result"></div>
+    </div>
+
+    <script>
+        async function runBacktest() {
+            const btn = document.getElementById("btnRun");
+            btn.disabled = true;
+            document.getElementById("status").innerHTML = `
+                <div class="loading">
+                    <div class="spinner"></div>
+                    正在拉取历史数据 + 跑回测...<br>
+                    <span style="font-size:12px;">首次需 5-15 分钟, 后续会快很多 (有缓存)</span>
+                    <div class="progress" id="progress"></div>
+                </div>`;
+            try {
+                const r = await fetch("/api/backtest?start=2025-06-01&end=2026-06-01", { method: "POST" });
+                const data = await r.json();
+                if (data.ok) {
+                    renderReport(data);
+                    document.getElementById("status").innerHTML = "";
+                } else {
+                    throw new Error(data.detail || "回测失败");
+                }
+            } catch (e) {
+                document.getElementById("status").innerHTML = `
+                    <div class="empty">
+                        <div class="icon">⚠️</div>
+                        <div>回测失败: ${e.message}</div>
+                    </div>`;
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        function renderReport(r) {
+            const retClass = r.total_return >= 0 ? "up" : "down";
+            const annRetClass = r.annual_return >= 0 ? "up" : "down";
+            const drawdownClass = "down";
+
+            // 月度最大幅度 (用于柱状图比例)
+            const maxAbs = Math.max(...r.monthly.map(m => Math.abs(m.pnl)), 1);
+
+            const html = `
+                <div class="section">
+                    <div class="section-title">🎯 核心指标</div>
+                    <div class="kpi-grid">
+                        <div class="kpi">
+                            <div class="label">总收益</div>
+                            <div class="value ${retClass}">${r.total_return > 0 ? '+' : ''}${r.total_return}%</div>
+                            <div class="sub">${r.initial_capital.toLocaleString()} → ${r.final_value.toLocaleString()}</div>
+                        </div>
+                        <div class="kpi">
+                            <div class="label">年化收益</div>
+                            <div class="value ${annRetClass}">${r.annual_return > 0 ? '+' : ''}${r.annual_return}%</div>
+                            <div class="sub">沪深300 约 +${r.benchmark_annual_pct}%</div>
+                        </div>
+                        <div class="kpi">
+                            <div class="label">胜率</div>
+                            <div class="value">${r.win_rate}%</div>
+                            <div class="sub">${r.win_count} 赢 / ${r.loss_count} 亏</div>
+                        </div>
+                        <div class="kpi">
+                            <div class="label">最大回撤</div>
+                            <div class="value ${drawdownClass}">-${r.max_drawdown}%</div>
+                            <div class="sub">最坏连续亏损</div>
+                        </div>
+                        <div class="kpi">
+                            <div class="label">盈亏比</div>
+                            <div class="value">${r.profit_loss_ratio}</div>
+                            <div class="sub">赢均 ${r.avg_win_pct}% / 亏均 ${r.avg_loss_pct}%</div>
+                        </div>
+                        <div class="kpi">
+                            <div class="label">交易次数</div>
+                            <div class="value">${r.total_trades}</div>
+                            <div class="sub">${r.start} ~ ${r.end}</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">📈 月度表现</div>
+                    ${r.monthly.map(m => {
+                        const pct = m.pnl / 100 * 1000;  // 缩放
+                        const width = Math.min(Math.abs(m.pnl) / maxAbs * 50, 50);
+                        const isUp = m.pnl >= 0;
+                        return `
+                            <div class="month-bar">
+                                <div class="month-label">${m.month}</div>
+                                <div class="month-bar-bg">
+                                    <div class="month-bar-fill ${isUp ? 'up' : 'down'}" style="width:${width}%; ${isUp ? 'left:50%' : 'right:50%'}"></div>
+                                </div>
+                                <div class="month-pct ${isUp ? 'up' : 'down'}">${m.pnl > 0 ? '+' : ''}${m.pnl.toFixed(0)}元 (${m.trades}笔)</div>
+                            </div>`;
+                    }).join("")}
+                </div>
+
+                <div class="section">
+                    <div class="section-title">📋 最近 50 笔交易</div>
+                    <div class="trade-row" style="font-weight:600;color:#94a3b8;">
+                        <div>日期</div><div>代码</div><div>价格</div><div>收益</div>
+                    </div>
+                    ${r.trades.slice().reverse().map(t => {
+                        const cls = t.pnl >= 0 ? "up" : "down";
+                        return `
+                            <div class="trade-row">
+                                <div>${t.sell_date.substring(5)}</div>
+                                <div>${t.name} (${t.code})</div>
+                                <div>${t.buy_price}→${t.sell_price}</div>
+                                <div class="pnl ${cls}">${t.pnl >= 0 ? '+' : ''}${t.pnl_pct}%</div>
+                            </div>`;
+                    }).join("")}
+                </div>
+
+                <div class="section" style="background:#0f172a;">
+                    <div style="font-size:12px;color:#94a3b8;line-height:1.7;">
+                        <strong style="color:#f1f5f9;">📖 怎么读这份报告</strong><br>
+                        • <strong>年化收益</strong> > 沪深300 (+${r.benchmark_annual_pct}%) → 策略有超额收益<br>
+                        • <strong>胜率</strong> > 50% 且 <strong>盈亏比</strong> > 1.5 → 健康<br>
+                        • <strong>最大回撤</strong> < 20% → 风险可控<br>
+                        • <strong>交易次数</strong> 太少 (${r.total_trades} 笔) → 统计意义不足，建议至少 100 笔
+                    </div>
+                </div>
+            `;
+            document.getElementById("result").innerHTML = html;
+        }
+
+        // 初始空状态
+        document.getElementById("result").innerHTML = `
+            <div class="empty">
+                <div class="icon">📊</div>
+                <div>还没跑过回测</div>
+                <div style="font-size:12px;margin-top:8px;">点「开始回测」启动</div>
+            </div>`;
+    </script>
+</body>
+</html>
